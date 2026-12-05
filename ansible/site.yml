@@ -1,0 +1,75 @@
+# Bootstraps a single-node MicroK8s cluster on bare metal or a VM, then
+# installs the two platform services the GitOps flow depends on:
+#   Argo CD (deploys everything else from Git) and Vault (holds the secrets).
+# Re-running is safe: each step checks state before changing it.
+- name: Bootstrap MicroK8s GitOps platform
+  hosts: microk8s
+  become: true
+
+  tasks:
+    - name: Install MicroK8s from snap
+      community.general.snap:
+        name: microk8s
+        classic: true
+        channel: "{{ microk8s_channel }}"
+
+    - name: Install Docker for image builds (docker trusts localhost:32000 without TLS)
+      ansible.builtin.apt:
+        name: docker.io
+        state: present
+        update_cache: true
+
+    - name: Let the login user run microk8s and docker without sudo
+      ansible.builtin.user:
+        name: "{{ ansible_user }}"
+        groups: [microk8s, docker]
+        append: true
+
+    - name: Wait until MicroK8s is ready
+      ansible.builtin.command: microk8s status --wait-ready --timeout 300
+      changed_when: false
+
+    - name: Read enabled addons
+      ansible.builtin.command: microk8s status --format short
+      register: addon_status
+      changed_when: false
+
+    - name: Enable addons
+      ansible.builtin.command: "microk8s enable {{ item }}"
+      loop: "{{ microk8s_addons }}"
+      when: "('core/' ~ item ~ ': enabled') not in addon_status.stdout"
+      changed_when: true  # only runs for addons not yet enabled
+
+    - name: Add Helm repositories
+      ansible.builtin.command: "microk8s helm3 repo add {{ item.name }} {{ item.url }} --force-update"
+      loop:
+        - { name: argo, url: "https://argoproj.github.io/argo-helm" }
+        - { name: hashicorp, url: "https://helm.releases.hashicorp.com" }
+      changed_when: false
+
+    - name: Install or upgrade Argo CD
+      ansible.builtin.command: >
+        microk8s helm3 upgrade --install argocd argo/argo-cd
+        --namespace argocd --create-namespace
+        --version {{ argocd_chart_version }}
+        --wait --timeout 10m
+      changed_when: true  # helm upgrade --install always rolls a new revision
+
+    # Dev mode keeps the lab simple (in-memory, auto-unsealed, root token "root").
+    # A real deployment would use HA Raft storage and auto-unseal; see README.
+    - name: Install or upgrade Vault with the Agent Injector
+      ansible.builtin.command: >
+        microk8s helm3 upgrade --install vault hashicorp/vault
+        --namespace vault --create-namespace
+        --version {{ vault_chart_version }}
+        --set server.dev.enabled=true
+        --set injector.enabled=true
+        --wait --timeout 10m
+      changed_when: true
+
+    - name: Show the initial Argo CD admin password command
+      ansible.builtin.debug:
+        msg: >
+          Argo CD is up. Get the admin password with:
+          microk8s kubectl -n argocd get secret argocd-initial-admin-secret
+          -o jsonpath='{.data.password}' | base64 -d

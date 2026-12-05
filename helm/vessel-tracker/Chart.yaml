@@ -1,0 +1,6 @@
+apiVersion: v2
+name: vessel-tracker
+description: Vessel position API, deployed through Argo CD with secrets from HashiCorp Vault
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

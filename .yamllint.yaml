@@ -1,0 +1,15 @@
+# Run from the repo root: yamllint .
+extends: default
+
+ignore: |
+  .venv/
+  # Helm templates are Go templates, not plain YAML; `helm lint` checks them.
+  helm/vessel-tracker/templates/
+
+rules:
+  document-start: disable
+  line-length:
+    max: 120
+  braces:
+    # Allows the compact flow style used for ports: { protocol: UDP, port: 53 }
+    max-spaces-inside: 1

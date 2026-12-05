@@ -1,0 +1,13 @@
+# Platform guardrails every application namespace gets. Overlays set the
+# namespace and tune the numbers per environment.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - resourcequota.yaml
+  - limitrange.yaml
+  - networkpolicy-default-deny.yaml
+  - networkpolicy-allow.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: vessel-platform
+      app.kubernetes.io/managed-by: argocd

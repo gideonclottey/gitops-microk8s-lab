@@ -1,0 +1,16 @@
+replicaCount: 2
+
+image:
+  tag: "0.1.0"   # promoted by hand through a pull request, never by CI directly
+
+ingress:
+  enabled: true
+  host: vessel-tracker.prod.local
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 96Mi
+  limits:
+    cpu: 500m
+    memory: 192Mi

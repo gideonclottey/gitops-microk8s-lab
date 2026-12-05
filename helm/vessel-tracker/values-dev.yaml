@@ -1,0 +1,8 @@
+replicaCount: 1
+
+image:
+  tag: "0.1.0"   # updated by pipelines/azure-pipelines.yml on every main build
+
+ingress:
+  enabled: true
+  host: vessel-tracker.dev.local

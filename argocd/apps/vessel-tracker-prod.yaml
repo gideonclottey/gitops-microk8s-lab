@@ -1,0 +1,24 @@
+# Prod has no automated sync: a person reviews the diff in Argo CD and
+# presses Sync, which is the release gate for mission-critical environments.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vessel-tracker-prod
+  namespace: argocd
+spec:
+  project: vessel
+  source:
+    repoURL: https://github.com/gideonclottey/gitops-microk8s-lab.git
+    targetRevision: main
+    path: helm/vessel-tracker
+    helm:
+      releaseName: vessel-tracker
+      valueFiles:
+        - values.yaml
+        - values-prod.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: vessel-prod
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false

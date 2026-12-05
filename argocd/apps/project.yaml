@@ -1,0 +1,25 @@
+# Least privilege for the workload: Argo CD may deploy this repo only, into
+# the two vessel namespaces only, and may not create cluster-scoped objects
+# except the Namespaces themselves.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: vessel
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  description: Vessel Tracker workloads and their platform guardrails
+  sourceRepos:
+    - https://github.com/gideonclottey/gitops-microk8s-lab.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: vessel-dev
+    - server: https://kubernetes.default.svc
+      namespace: vessel-prod
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"

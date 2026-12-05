@@ -1,0 +1,32 @@
+# Dev syncs automatically: a merged image-tag bump from CI is live within minutes.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vessel-tracker-dev
+  namespace: argocd
+spec:
+  project: vessel
+  source:
+    repoURL: https://github.com/gideonclottey/gitops-microk8s-lab.git
+    targetRevision: main
+    path: helm/vessel-tracker
+    helm:
+      releaseName: vessel-tracker
+      valueFiles:
+        - values.yaml
+        - values-dev.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: vessel-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false   # platform-dev owns the namespace
+    retry:                      # first sync can race platform-dev on a fresh cluster
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

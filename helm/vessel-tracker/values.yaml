@@ -1,0 +1,52 @@
+# Defaults. Environment differences live in values-dev.yaml and values-prod.yaml,
+# which the Argo CD Applications pass in. The CI pipeline only ever edits image.tag.
+
+replicaCount: 1
+
+image:
+  # MicroK8s ships a local registry addon on port 32000.
+  repository: localhost:32000/vessel-tracker
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  # Vault's Kubernetes auth role is bound to this service account name.
+  name: vessel-tracker
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+ingress:
+  enabled: false
+  className: public   # the class the MicroK8s ingress addon creates
+  host: vessel-tracker.local
+
+vault:
+  enabled: true
+  role: vessel-tracker
+  # KV v2 path: the "data/" segment is required for v2 secret engines.
+  secretPath: secret/data/vessel-tracker/config
+  secretKey: api_key
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 128Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001   # matches the image; Vault Agent containers set their own IDs
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]

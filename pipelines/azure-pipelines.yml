@@ -1,0 +1,119 @@
+# Azure DevOps Server (TFS) YAML pipeline. Works the same in Azure DevOps Services.
+#
+# CI builds and checks; it never runs kubectl against the cluster.
+# Its only route to the cluster is a Git commit that bumps the dev image tag,
+# which Argo CD then syncs. That keeps cluster credentials out of CI entirely.
+
+trigger:
+  branches:
+    include: [main]
+  paths:
+    # The tag-bump commit touches helm/ too; its [skip ci] marker stops a loop.
+    include: [app/*, helm/*, kustomize/*, pipelines/*]
+
+pr:
+  branches:
+    include: [main]
+
+# Self-hosted agent on (or near) the MicroK8s node, so it can reach the
+# local registry at <node>:32000. On-prem TFS setups usually look like this.
+pool:
+  name: Default
+
+variables:
+  registry: localhost:32000
+  imageName: vessel-tracker
+  imageTag: $(Build.BuildNumber)
+  trivyVersion: 0.58.1
+
+name: 0.1.$(Rev:r)
+
+stages:
+  - stage: Test
+    jobs:
+      - job: unit_tests
+        steps:
+          - script: |
+              python3 -m venv .venv
+              . .venv/bin/activate
+              pip install -r app/requirements-dev.txt
+              cd app
+              ruff check src tests
+              pytest -q --junitxml=../test-results.xml
+            displayName: Lint and unit tests
+          - task: PublishTestResults@2
+            condition: always()
+            inputs:
+              testResultsFiles: test-results.xml
+
+      - job: manifest_checks
+        displayName: Render and check Kubernetes manifests
+        steps:
+          - script: |
+              set -e
+              helm lint helm/vessel-tracker -f helm/vessel-tracker/values-prod.yaml
+              helm template t helm/vessel-tracker -f helm/vessel-tracker/values-dev.yaml  > rendered-dev.yaml
+              helm template t helm/vessel-tracker -f helm/vessel-tracker/values-prod.yaml > rendered-prod.yaml
+              kubectl kustomize kustomize/platform/overlays/dev  > rendered-platform-dev.yaml
+              kubectl kustomize kustomize/platform/overlays/prod > rendered-platform-prod.yaml
+            displayName: helm lint, helm template, kustomize build
+          - script: |
+              set -e
+              # trivy config takes one target per run ("multiple targets cannot be specified").
+              for dir in helm kustomize; do
+                docker run --rm -v "$(pwd):/src:ro" aquasec/trivy:$(trivyVersion) \
+                  config --exit-code 1 --severity HIGH,CRITICAL "/src/$dir"
+              done
+            displayName: Trivy misconfiguration scan (IaC)
+
+  - stage: Build
+    dependsOn: Test
+    jobs:
+      - job: build_scan_push
+        steps:
+          - script: |
+              docker build --build-arg APP_VERSION=$(imageTag) \
+                -t $(registry)/$(imageName):$(imageTag) app
+            displayName: Build image
+          - script: |
+              docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+                aquasec/trivy:$(trivyVersion) image \
+                --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed \
+                $(registry)/$(imageName):$(imageTag)
+            displayName: Trivy image scan (fails on HIGH/CRITICAL)
+          - script: docker push $(registry)/$(imageName):$(imageTag)
+            condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+            displayName: Push image
+
+  - stage: PromoteToDev
+    displayName: GitOps update (dev)
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: bump_tag
+        steps:
+          - checkout: self
+            persistCredentials: true   # lets the job push using the build service identity
+          - script: |
+              set -euo pipefail
+              git config user.email "pipeline@lab.local"
+              git config user.name  "Azure Pipelines"
+              # The checkout is a detached commit and main may have moved since this
+              # run started, so start from the tip of main and retry if the push races.
+              for attempt in 1 2 3; do
+                git fetch origin main
+                git checkout -B main origin/main
+                sed -i -E 's/^(  tag: )".*"/\1"$(imageTag)"/' helm/vessel-tracker/values-dev.yaml
+                if git diff --quiet -- helm/vessel-tracker/values-dev.yaml; then
+                  echo "values-dev.yaml already deploys $(imageTag); nothing to commit."
+                  exit 0
+                fi
+                git add helm/vessel-tracker/values-dev.yaml
+                git commit -m "ci: deploy vessel-tracker $(imageTag) to dev [skip ci]"
+                if git push origin HEAD:main; then
+                  exit 0
+                fi
+                echo "Push rejected because main moved; retrying ($attempt/3)."
+              done
+              exit 1
+            displayName: Bump dev image tag; Argo CD syncs it

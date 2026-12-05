@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-dev
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"   # namespace and guardrails before the app
+spec:
+  project: vessel
+  source:
+    repoURL: https://github.com/gideonclottey/gitops-microk8s-lab.git
+    targetRevision: main
+    path: kustomize/platform/overlays/dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: vessel-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

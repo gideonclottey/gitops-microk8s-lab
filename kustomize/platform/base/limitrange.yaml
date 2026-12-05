@@ -1,0 +1,15 @@
+# Gives containers without explicit requests/limits sane defaults, so the
+# quota above never blocks a pod for "missing limits" (e.g. Vault Agent).
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-limits
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 250m
+        memory: 128Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
