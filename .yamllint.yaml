@@ -13,3 +13,6 @@ rules:
   braces:
     # Allows the compact flow style used for ports: { protocol: UDP, port: 53 }
     max-spaces-inside: 1
+  truthy:
+    # GitHub Actions' top-level `on:` key is not a boolean.
+    check-keys: false

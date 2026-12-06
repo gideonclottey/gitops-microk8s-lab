@@ -24,7 +24,7 @@ variables:
   registry: localhost:32000
   imageName: vessel-tracker
   imageTag: $(Build.BuildNumber)
-  trivyVersion: 0.58.1
+  trivyVersion: 0.77.0   # keep in step with TRIVY_VERSION in .github/workflows/ci.yml
 
 name: 0.1.$(Rev:r)
 

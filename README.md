@@ -1,5 +1,8 @@
 # GitOps on Bare-Metal MicroK8s
 
+[![CI](https://github.com/gideonclottey/gitops-microk8s-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/gideonclottey/gitops-microk8s-lab/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A complete GitOps delivery platform on a single bare-metal (or VM) MicroK8s node:
 **Azure DevOps** builds and scans, **Argo CD** deploys from Git, **Helm** packages the app,
 **Kustomize** applies per-environment platform guardrails, **HashiCorp Vault** injects secrets
@@ -45,6 +48,7 @@ flowchart LR
 | `vault/` | Least-privilege read-only policy and a script that sets up KV v2, Kubernetes auth and the role bound to the app's service account |
 | `ansible/` | Idempotent playbook: MicroK8s (snap), addons (dns, rbac, storage, ingress, registry, helm3), Docker, Argo CD and Vault via Helm |
 | `pipelines/` | Azure DevOps Server (TFS) YAML pipeline: Test, Build/Scan/Push, GitOps promotion to dev |
+| `.github/workflows/` | GitHub Actions CI running the same checks on every push and pull request (lint, tests, chart rendering, schema validation, Trivy scans, Ansible lint, a hardened container smoke test). Checks only: no image push, no cluster access |
 | `scripts/` | `bootstrap.sh` (first image, Vault config, hand-off to Argo CD) and `smoke-test.sh` (end-to-end check) |
 
 ## Run it
@@ -119,3 +123,9 @@ Checked in December 2026, without a live cluster (vulnerability results are as o
 - `yamllint .` passes (config in `.yamllint.yaml`); shell scripts pass `shellcheck`; the
   playbook passes `ansible-playbook --syntax-check` and `ansible-lint` (production profile).
 - Not yet verified: a full `make cluster bootstrap smoke` run on a real node.
+
+The automated parts of these checks run in GitHub Actions on every push (see the CI badge).
+
+## License
+
+[MIT](LICENSE)
